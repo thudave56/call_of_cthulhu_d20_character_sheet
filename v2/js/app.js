@@ -112,7 +112,17 @@
     state.dirty = true;
     persist();
     render();
+    keepFocus();
     toast(`Undid: ${esc(u.label)}`);
+  }
+  /** After the focused button disappears (Undo, Delete), put keyboard focus on the screen's heading, not <body>. */
+  function keepFocus() {
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a !== document.body && document.contains(a)) return;
+      const h = $app.querySelector("h1[tabindex], .route-focus") || $app;
+      h.focus({ preventScroll: true });
+    }, 0);
   }
   /**
    * Roll d20 + mod. Only attack rolls treat natural results specially: a natural 1
@@ -809,10 +819,10 @@
       }
       case "export-all": download(`investigators-${new Date().toISOString().slice(0, 10)}.json`, S.exportData()); break;
       case "export-one": { const c = S.load(el.dataset.id); if (c) download(`${(c.name || "investigator").replace(/[^\w-]+/g, "_")}.json`, S.exportData([c.id])); break; }
-      case "dup": S.duplicate(el.dataset.id); render(); toast("Duplicated."); break;
+      case "dup": { const copy = S.duplicate(el.dataset.id); render(); toast(copy ? "Duplicated." : "⚠ Couldn't duplicate: this browser's storage is full or blocked."); break; }
       case "delete": {
         const entry = S.list().find((x) => x.id === el.dataset.id);
-        confirmDialog(`<h2>Delete ${esc(entry ? entry.name : "character")}?</h2><p>This removes it from this browser. Export it first if you might want it back.</p>`, "Delete").then((ok) => { if (ok) { S.remove(el.dataset.id); if (state.ch && state.ch.id === el.dataset.id) state.ch = null; render(); } });
+        confirmDialog(`<h2>Delete ${esc(entry ? entry.name : "character")}?</h2><p>This removes it from this browser. Export it first if you might want it back.</p>`, "Delete").then((ok) => { if (ok) { S.remove(el.dataset.id); if (state.ch && state.ch.id === el.dataset.id) state.ch = null; render(); keepFocus(); } });
         break;
       }
       case "roll-abilities": {

@@ -113,7 +113,8 @@
     copy.name = (c.name || "Investigator") + " (copy)";
     copy.created = new Date().toISOString();
     copy.rev = 0;
-    return save(copy, { force: true }).character;
+    const res = save(copy, { force: true });
+    return res.failed ? null : res.character;
   }
 
   function rememberLast(id) { setCookie("cocd20_last", id); set(PREFIX + "last", id); }

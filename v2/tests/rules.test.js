@@ -650,3 +650,12 @@ test("unarmed strike can take Weapon Focus and Weapon Finesse (p.43)", () => {
   assert.equal(u.ability, "Dex");
   assert.equal(u.bonus, CoC.derive(c).combat.bab + 3 + 1);
 });
+
+test("Weapon Finesse needs proficiency with the chosen weapon (Table 3-1)", () => {
+  const knife = { name: "Knife", category: "melee", damage: "1d4", finesseAs: "Knife (any)" };
+  const base = { level: 3, weapons: [knife], feats: [{ name: "Weapon Finesse", choice: "Knife (any)" }] };
+  const msgs = (c) => CoC.featPrereqIssues ? CoC.featPrereqIssues(c, c.feats.find((f) => f.name === "Weapon Finesse")) : CoC.validate(c).map((i) => i.msg);
+  assert.ok(msgs(CoC.normalize(base)).some((m) => /Weapon Finesse \(Knife \(any\)\) needs Weapon Proficiency/.test(m)));
+  const prof = CoC.normalize(Object.assign({}, base, { feats: [...base.feats, { name: "Weapon Proficiency", choice: "melee" }] }));
+  assert.ok(!msgs(prof).some((m) => /Weapon Finesse.*needs Weapon Proficiency/.test(m)));
+});

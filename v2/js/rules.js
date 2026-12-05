@@ -1021,6 +1021,11 @@
       if (!w) out.push(`${d.name}: pick one of your weapons (the chosen weapon is gone)`);
       else if (p.proficient && !isProficient(c, w)) out.push(`${d.name} (${w.name}) needs Weapon Proficiency (${WEAPON_CATEGORIES[w.category] || w.category})`);
     }
+    if (feat.choice && d.choice === "finesse" && p.proficient) {
+      // Weapon Finesse needs proficiency with that weapon (Table 3-1). Unarmed strike always qualifies.
+      const w = (c.weapons || []).find((x) => x.finesseAs === feat.choice);
+      if (w && !isProficient(c, w)) out.push(`${d.name} (${feat.choice}) needs Weapon Proficiency (${WEAPON_CATEGORIES[w.category] || w.category})`);
+    }
     if (feat.choice && d.choice === "skill" && !skillIds(c).includes(feat.choice)) out.push(`${d.name}: "${feat.choice}" is no longer one of your skills`);
     return out;
   }
