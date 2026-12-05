@@ -64,6 +64,7 @@
         // Another tab saved a newer version: keep it rather than overwrite it.
         state.dirty = false;
         if (res.character) state.ch = res.character;
+        state.undo = null;   // its snapshot predates the other tab's save; undoing would erase that
         toast("This character was changed in another tab. Showing the newer version; your last change here was not saved.", 7000);
         render();
         return;
@@ -111,7 +112,17 @@
     state.dirty = true;
     persist();
     render();
+    keepFocus();
     toast(`Undid: ${esc(u.label)}`);
+  }
+  /** After the focused button disappears (Undo, Delete), put keyboard focus on the screen's heading, not <body>. */
+  function keepFocus() {
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a !== document.body && document.contains(a)) return;
+      const h = $app.querySelector("h1[tabindex], .route-focus") || $app;
+      h.focus({ preventScroll: true });
+    }, 0);
   }
   /**
    * Roll d20 + mod. Only attack rolls treat natural results specially: a natural 1
@@ -134,7 +145,7 @@
   }
   function rollDice(expr) {
     const p = C.parseDamage(expr);
-    if (!p) return null;
+    if (!p || p.n > 100) return null;   // same cap as the dice roller
     let sum = 0; const rolls = [];
     for (let i = 0; i < p.n; i++) { const r = C.rollDie(p.d); rolls.push(r); sum += r; }
     return { total: sum + p.bonus, rolls, bonus: p.bonus };
@@ -254,6 +265,9 @@
     // Several elements can match (e.g. the "Basics" step tab and the "← Basics" button): remember which one.
     const nth = sel ? Array.prototype.indexOf.call(document.querySelectorAll(sel), active) : -1;
     const caret = active && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
+    // A field the player is in but hasn't committed yet (e.g. the one Tab just moved to):
+    // keep what they typed, which the redraw would otherwise replace with the saved value.
+    const typing = active && active !== committedEl && /^(INPUT|TEXTAREA)$/.test(active.tagName) && !/^(checkbox|radio|button|submit|file)$/.test(active.type);
     const scrollY = window.scrollY;
     paint();
     if (!sel) return;
@@ -261,7 +275,12 @@
     const again = matches[nth] || matches[0];
     if (again && again !== document.activeElement) {
       again.focus({ preventScroll: true });
-      if (caret) { try { again.setSelectionRange(caret[0], caret[1]); } catch (e) { /* number inputs */ } }
+      const typed = typing && again.value !== active.value;
+      if (typed) again.value = active.value;   // typed before the redraw: keep it
+      if (caret) { try { again.setSelectionRange(caret[0], caret[1]); } catch (e) { /* not a text field */ } }
+      // Number fields have no caret to restore. Tab had selected the whole value, so select it
+      // again; otherwise the caret sits at the start and typing "14" over 10 gives 1410.
+      else if (typing && !typed) again.select();
       window.scrollTo(0, scrollY);
     }
   }
@@ -553,7 +572,7 @@
     else if (def.choice === "finesse") opts = C.FINESSE_WEAPONS.map((w) => [w, w]);
     else if (def.choice === "weapon") {
       // Weapon feats follow one specific weapon you own (by id, so renaming it keeps the feat).
-      opts = (ch.weapons || []).map((w) => [w.id, w.name]);
+      opts = [["unarmed", "Unarmed strike"], ...(ch.weapons || []).map((w) => [w.id, w.name])]; // p.43: unarmed strike counts
       if (f.choice && !opts.some(([v]) => v === f.choice)) {
         const byName = (ch.weapons || []).find((w) => w.name === f.choice);
         opts.unshift([f.choice, byName ? `${f.choice} (old link — re-pick)` : `${f.choice} (no longer carried)`]);
@@ -800,10 +819,10 @@
       }
       case "export-all": download(`investigators-${new Date().toISOString().slice(0, 10)}.json`, S.exportData()); break;
       case "export-one": { const c = S.load(el.dataset.id); if (c) download(`${(c.name || "investigator").replace(/[^\w-]+/g, "_")}.json`, S.exportData([c.id])); break; }
-      case "dup": S.duplicate(el.dataset.id); render(); toast("Duplicated."); break;
+      case "dup": { const copy = S.duplicate(el.dataset.id); render(); toast(copy ? "Duplicated." : "⚠ Couldn't duplicate: this browser's storage is full or blocked."); break; }
       case "delete": {
         const entry = S.list().find((x) => x.id === el.dataset.id);
-        confirmDialog(`<h2>Delete ${esc(entry ? entry.name : "character")}?</h2><p>This removes it from this browser. Export it first if you might want it back.</p>`, "Delete").then((ok) => { if (ok) { S.remove(el.dataset.id); if (state.ch && state.ch.id === el.dataset.id) state.ch = null; render(); } });
+        confirmDialog(`<h2>Delete ${esc(entry ? entry.name : "character")}?</h2><p>This removes it from this browser. Export it first if you might want it back.</p>`, "Delete").then((ok) => { if (ok) { S.remove(el.dataset.id); if (state.ch && state.ch.id === el.dataset.id) state.ch = null; render(); keepFocus(); } });
         break;
       }
       case "roll-abilities": {
@@ -879,8 +898,11 @@
     }
   }
 
+  // The control whose change is being saved; its redraw shows the saved value, not what was typed.
+  let committedEl = null;
   function handleChange(e) {
     deferRender = true;
+    committedEl = e.target;
     try { onChange(e); } finally { deferRender = false; }
   }
   /** A template "any one" slot got its specialty (dropdown or Other… text). */
@@ -1065,7 +1087,7 @@
     if (!e.key || !e.key.startsWith("cocd20v2:")) return;
     if (state.ch && e.key === "cocd20v2:char:" + state.ch.id) {
       if (e.newValue === null) { state.ch = null; state.dirty = false; toast("This character was deleted in another tab."); go("#/"); return; }
-      if (!state.dirty) { const fresh = S.load(state.ch.id); if (fresh) { state.ch = fresh; render(); } }
+      if (!state.dirty) { const fresh = S.load(state.ch.id); if (fresh) { state.ch = fresh; state.undo = null; render(); } }
     } else if (e.key === "cocd20v2:index" && state.route.view === "list") render();
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) persist(true); });

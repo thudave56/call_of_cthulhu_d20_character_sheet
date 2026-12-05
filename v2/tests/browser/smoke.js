@@ -106,6 +106,13 @@ async function main() {
   // Tab out of the last ability score keeps keyboard focus on the page (the Next button).
   await page.click('.steps a[href$="/abilities"]');
   await page.waitForSelector('[data-bind="abilities.Cha"]');
+  // Typing each score and pressing Tab, at a person's pace: the redraw after each change must
+  // not leave the caret at the start of the next field (typing 14 over 10 once gave 1410).
+  await page.click('[data-bind="abilities.Str"]');
+  await page.keyboard.press("Control+A");
+  for (const v of ["11", "13", "14", "15", "12"]) { await page.waitForTimeout(120); await page.keyboard.type(v, { delay: 50 }); await page.keyboard.press("Tab"); }
+  await page.waitForTimeout(150);
+  assert.deepEqual(await page.evaluate(() => { const a = App.state.ch.abilities; return [a.Str, a.Dex, a.Con, a.Int, a.Wis]; }), [11, 13, 14, 15, 12]);
   await page.fill('[data-bind="abilities.Cha"]', "12");
   await page.press('[data-bind="abilities.Cha"]', "Tab");
   await page.waitForTimeout(100);
