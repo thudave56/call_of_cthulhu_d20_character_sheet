@@ -757,6 +757,7 @@
       case "hp-damage": case "hp-heal": case "hp-subdual": {
         const n = amount(el);
         if (!n) { api.toast("Enter an amount first."); break; }
+        if (a === "hp-heal" && C.hpState(d.hp.current).key === "dead") { api.toast("The investigator is dead; healing can't bring them back."); break; }
         const label = a === "hp-damage" ? `Took ${n} damage` : a === "hp-heal" ? `Healed ${n}` : `Took ${n} subdual`;
         api.update((c) => {
           const before = d.hp.current;
@@ -782,7 +783,7 @@
         break;
       }
       case "hp-stable": api.update((c) => { c.hp.stable = true; api.pushLog(c, "Stabilized"); }, { undo: "Stabilized" }); break;
-      case "hp-rest": api.update((c) => {
+      case "hp-rest": if (C.hpState(d.hp.current).key === "dead") { api.toast("The investigator is dead."); break; } api.update((c) => {
         const gain = C.toInt(c.level, 1);
         c.hp.current = Math.min(d.hp.max, d.hp.current + gain);
         c.hp.subdual = 0;
@@ -875,9 +876,10 @@
     }
     const apply = {
       "session-notes": (c) => { c.sessionNotes = el.value; },
-      cash: (c) => { c.money.cash = el.value === "" ? null : Number(el.value); },
-      "hp-current": (c) => { c.hp.current = el.value === "" ? null : Number(el.value); },
-      "san-current": (c) => { c.sanity.current = el.value === "" ? null : Number(el.value); },
+      // A blank field keeps the old value: null would mean "full" / "starting money".
+      cash: (c) => { if (el.value !== "") c.money.cash = Number(el.value); },
+      "hp-current": (c) => { if (el.value !== "") c.hp.current = Number(el.value); },
+      "san-current": (c) => { if (el.value !== "") c.sanity.current = Number(el.value); },
       xp: (c) => { c.xp = Math.max(0, parseInt(el.value, 10) || 0); },
     }[key];
     if (apply) api.update(apply, { render: false });

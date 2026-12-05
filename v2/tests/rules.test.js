@@ -625,3 +625,28 @@ test("Quick build: best scores go to the abilities the profession's skills use",
   assert.equal(c.abilities.Int, best);   // 6 of the Professor's 9 template skills are Int-based
   assert.ok(c.coreSkills.every((id) => !id.includes("*")));
 });
+
+test("normalize drops names that only exist on Object.prototype", () => {
+  const c = CoC.normalize({ profession: "toString", era: "constructor", skills: { constructor: { ranks: 3 } }, feats: [{ name: "constructor" }], conditions: ["toString"] });
+  assert.equal(c.profession, "Professor");
+  assert.equal(c.era, "1921-1940");
+  assert.deepEqual(Object.keys(c.skills), []);
+  assert.deepEqual(c.feats, []);
+  assert.deepEqual(c.conditions, []);
+  assert.doesNotThrow(() => CoC.validate(c));
+});
+
+test("two-handed weapons multiply a Strength bonus by 1.5 but not a penalty (p.93)", () => {
+  const dmg = (Str) => CoC.derive(CoC.normalize({ abilities: { Str }, weapons: [{ name: "Axe", category: "melee", damage: "1d10", twoHanded: true }] })).weapons[0].damageBonus;
+  assert.equal(dmg(8), -1);
+  assert.equal(dmg(6), -2);
+  assert.equal(dmg(14), 3);
+});
+
+test("unarmed strike can take Weapon Focus and Weapon Finesse (p.43)", () => {
+  const c = CoC.normalize({ level: 3, abilities: { Str: 8, Dex: 16 }, feats: [{ name: "Weapon Focus", choice: "unarmed" }, { name: "Weapon Finesse", choice: "Unarmed strike" }] });
+  assert.deepEqual(CoC.validate(c).filter((i) => i.level === "error" && i.step === "feats"), []);
+  const u = CoC.derive(c).unarmed;
+  assert.equal(u.ability, "Dex");
+  assert.equal(u.bonus, CoC.derive(c).combat.bab + 3 + 1);
+});

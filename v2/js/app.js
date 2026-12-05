@@ -64,6 +64,7 @@
         // Another tab saved a newer version: keep it rather than overwrite it.
         state.dirty = false;
         if (res.character) state.ch = res.character;
+        state.undo = null;   // its snapshot predates the other tab's save; undoing would erase that
         toast("This character was changed in another tab. Showing the newer version; your last change here was not saved.", 7000);
         render();
         return;
@@ -134,7 +135,7 @@
   }
   function rollDice(expr) {
     const p = C.parseDamage(expr);
-    if (!p) return null;
+    if (!p || p.n > 100) return null;   // same cap as the dice roller
     let sum = 0; const rolls = [];
     for (let i = 0; i < p.n; i++) { const r = C.rollDie(p.d); rolls.push(r); sum += r; }
     return { total: sum + p.bonus, rolls, bonus: p.bonus };
@@ -561,7 +562,7 @@
     else if (def.choice === "finesse") opts = C.FINESSE_WEAPONS.map((w) => [w, w]);
     else if (def.choice === "weapon") {
       // Weapon feats follow one specific weapon you own (by id, so renaming it keeps the feat).
-      opts = (ch.weapons || []).map((w) => [w.id, w.name]);
+      opts = [["unarmed", "Unarmed strike"], ...(ch.weapons || []).map((w) => [w.id, w.name])]; // p.43: unarmed strike counts
       if (f.choice && !opts.some(([v]) => v === f.choice)) {
         const byName = (ch.weapons || []).find((w) => w.name === f.choice);
         opts.unshift([f.choice, byName ? `${f.choice} (old link — re-pick)` : `${f.choice} (no longer carried)`]);
@@ -1076,7 +1077,7 @@
     if (!e.key || !e.key.startsWith("cocd20v2:")) return;
     if (state.ch && e.key === "cocd20v2:char:" + state.ch.id) {
       if (e.newValue === null) { state.ch = null; state.dirty = false; toast("This character was deleted in another tab."); go("#/"); return; }
-      if (!state.dirty) { const fresh = S.load(state.ch.id); if (fresh) { state.ch = fresh; render(); } }
+      if (!state.dirty) { const fresh = S.load(state.ch.id); if (fresh) { state.ch = fresh; state.undo = null; render(); } }
     } else if (e.key === "cocd20v2:index" && state.route.view === "list") render();
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) persist(true); });

@@ -47,6 +47,23 @@
   function readIndex() {
     try { const v = JSON.parse(get(INDEX_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; }
   }
+  /** The index, plus any saved character it's missing (a lost or damaged index must not hide them). */
+  function reconcileIndex() {
+    const idx = readIndex();
+    if (!storage) return idx;
+    const known = new Set(idx.map((e) => e && e.id));
+    let added = false;
+    try {
+      for (let i = 0; i < storage.length; i++) {
+        const k = storage.key(i);
+        if (!k || !k.startsWith(PREFIX + "char:") || known.has(k.slice(PREFIX.length + 5))) continue;
+        const c = load(k.slice(PREFIX.length + 5));
+        if (c) { idx.push(summary(c)); known.add(c.id); added = true; }
+      }
+    } catch (e) { /* storage unreadable: show what the index has */ }
+    if (added) writeIndex(idx);
+    return idx;
+  }
   function writeIndex(idx) { set(INDEX_KEY, JSON.stringify(idx)); }
   function summary(c) {
     const d = CoC.derive(c);
@@ -57,7 +74,7 @@
   }
 
   function list() {
-    return readIndex().sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+    return reconcileIndex().sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
   }
   function load(id) {
     try { const raw = JSON.parse(get(PREFIX + "char:" + id) || "null"); return raw ? CoC.normalize(raw) : null; } catch (e) { return null; }
@@ -119,7 +136,9 @@
     const data = JSON.parse(text);
     let raws = [];
     if (data && data.format === "cocd20-characters" && Array.isArray(data.characters)) raws = data.characters;
-    else if (data && data.character && data.characterName) raws = [fromLegacy(String(data.characterName), data.character)];
+    else if (data && data.character && data.characterName) {
+      try { raws = [fromLegacy(String(data.characterName), data.character)]; } catch (e) { throw new Error("This original-sheet file is damaged and can't be read."); }
+    }
     else if (data && data.schemaVersion && data.abilities) raws = [data];
     else throw new Error("Not a character file.");
     const used = new Set(list().map((e) => e.id));

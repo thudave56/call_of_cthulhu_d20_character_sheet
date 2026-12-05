@@ -73,7 +73,10 @@
     { name: "Use Rope", ability: "Dex", untrained: true, desc: "Tie knots, bind prisoners, secure grappling hooks." },
     { name: "Wilderness Lore", ability: "Wis", untrained: true, desc: "Survive outdoors, navigate, follow tracks (with Track)." },
   ];
-  const SKILL_BY_NAME = Object.fromEntries(SKILLS.map((s) => [s.name, s]));
+  // Lookup tables without a prototype, so imported names like "toString" or
+  // "constructor" don't match anything.
+  function dict(entries) { return Object.assign(Object.create(null), Object.fromEntries(entries)); }
+  const SKILL_BY_NAME = dict(SKILLS.map((s) => [s.name, s]));
 
   // Synergy — Table 2-4 (p.22): 5+ ranks grant +2.
   const SYNERGIES = [
@@ -109,16 +112,16 @@
     { name: "White-Collar Worker", moneyMod: 1, core: ["Bluff", "Computer Use", "Diplomacy", "Forgery", "Intimidate", "Knowledge (*)", "Listen", "Sense Motive", "Spot"] },
     { name: "Writer/Reporter", moneyMod: -1, core: ["Craft (photography)", "Craft (writing)", "Diplomacy", "Gather Information", "Innuendo", "Knowledge (*)", "Knowledge (*)", "Research", "Sense Motive"] },
   ];
-  const PROFESSION_BY_NAME = Object.fromEntries(PROFESSIONS.map((p) => [p.name, p]));
+  const PROFESSION_BY_NAME = dict(PROFESSIONS.map((p) => [p.name, p]));
 
   // Starting money and income — Table 1-14 (p.15).
-  const ERAS = {
+  const ERAS = Object.assign(Object.create(null), {
     "1901-1920": { label: "1901–1920", savings: 1000, income: 500 },
     "1921-1940": { label: "1921–1940", savings: 2000, income: 1000 },
     "1941-1960": { label: "1941–1960", savings: 4000, income: 4000 },
     "1961-1980": { label: "1961–1980", savings: 4000, income: 8000 },
     "1981+": { label: "1981–2000+", savings: 6000, income: 10000 },
-  };
+  });
 
   // Aging — Table 1-11 (p.13). Effects are cumulative; scores cannot drop below 1.
   const AGING = [
@@ -202,7 +205,7 @@
     { name: "Second Sight", psychic: true, prereq: { abil: { Cha: 15 }, feats: ["Sensitive"] }, text: "See things others cannot (GM announces). Cost: none beyond Sanity for what you see." },
     { name: "Telepathy", psychic: true, prereq: { abil: { Cha: 15 }, feats: ["Sensitive"] }, text: "Send thoughts to a target (Psychic Focus DC 15–40 by distance, full-round). Cost: 1d4 Sanity + 1 Wis damage; 1 Sanity if it fails." },
   ];
-  const FEAT_BY_NAME = Object.fromEntries(FEATS.map((f) => [f.name, f]));
+  const FEAT_BY_NAME = dict(FEATS.map((f) => [f.name, f]));
 
   // Generic armor — Table 6-4 (p.95). Bullet-resistant vests give only +1 vs
   // claws and vs rounds they are not rated for. No max Dex in CoC d20; ACP applies
@@ -530,7 +533,7 @@
       for (let k = 0; k < qty; k++) c.weapons.push(Object.assign({}, clone(p), { id: uid(), name: item.name, ammo: p.capacity || null, equipped: true, cost, notes: [p.notes, item.preset && item.preset !== item.name ? `stats: ${item.preset}` : "", item.note].filter(Boolean).join("; ") }));
     } else if (item && item.kind === "armor") {
       c.armor = item.armor;
-      c.equipment.push({ id: uid(), name: item.name, qty: 1, weight: 0, notes: "worn armor", cost, armor: item.armor });
+      c.equipment.push({ id: uid(), name: item.name, qty, weight: 0, notes: "worn armor", cost, armor: item.armor });
     } else {
       c.equipment.push({ id: uid(), name: label, qty, weight: 0, notes: item && item.note ? item.note : "", cost });
     }
@@ -609,7 +612,7 @@
     { key: "prone", name: "Prone", melee: -4, text: "−4 melee attacks (firearms unaffected). Foes get +4 in melee, −4 at range. Standing is a move action." },
     { key: "stunned", name: "Stunned", loseDex: true, text: "No actions; loses Dex bonus to AC; attackers get +2; drops anything held." },
   ];
-  const CONDITION_BY_KEY = Object.fromEntries(CONDITIONS.map((x) => [x.key, x]));
+  const CONDITION_BY_KEY = dict(CONDITIONS.map((x) => [x.key, x]));
   /** Combined effects of the character's conditions. */
   function conditionEffects(c) {
     const list = (c.conditions || []).map((k) => CONDITION_BY_KEY[k]).filter(Boolean);
@@ -740,7 +743,7 @@
     const bonus = cb.bab + m[abil] + prof + focus + acp + cond;
     const seq = cb.sequence.map((b) => b + m[abil] + prof + focus + acp + cond);
     let dmgBonus = 0;
-    if (!ranged && weapon.category !== "thrown") dmgBonus = weapon.twoHanded ? Math.floor(m.Str * 1.5) : m.Str;
+    if (!ranged && weapon.category !== "thrown") dmgBonus = weapon.twoHanded && m.Str > 0 ? Math.floor(m.Str * 1.5) : m.Str; // ×1.5 is for bonuses only (p.93)
     if (weapon.category === "thrown") dmgBonus = m.Str;
     if (weapon.category === "unarmed" && hasFeat(c, "Martial Artist")) weapon = Object.assign({}, weapon, { damage: "1d4" });
     const improved = (c.feats || []).some((f) => f.name === "Improved Critical" && chosen(f));
@@ -1014,7 +1017,7 @@
     if (p.bab && baseAttackBonus(c.level, c.attackOption) < p.bab) out.push(`${d.name} needs base attack +${p.bab}`);
     if (d.choice && !feat.choice) out.push(`${d.name}: choose a ${d.choice}`);
     if (feat.choice && d.choice === "weapon") {
-      const w = (c.weapons || []).find((x) => x.id === feat.choice || x.name === feat.choice);
+      const w = [UNARMED, ...(c.weapons || [])].find((x) => x.id === feat.choice || x.name === feat.choice);
       if (!w) out.push(`${d.name}: pick one of your weapons (the chosen weapon is gone)`);
       else if (p.proficient && !isProficient(c, w)) out.push(`${d.name} (${w.name}) needs Weapon Proficiency (${WEAPON_CATEGORIES[w.category] || w.category})`);
     }
@@ -1246,7 +1249,7 @@
     Wis: "Wisdom 0: helpless, withdrawn into a deep sleep filled with nightmares.",
     Cha: "Charisma 0: helpless, withdrawn into a catatonic, comalike stupor.",
   };
-  const UNARMED = { id: "unarmed", name: "Unarmed strike", category: "unarmed", damage: "1d3 subdual", critical: "×2", range: "" };
+  const UNARMED = { id: "unarmed", name: "Unarmed strike", category: "unarmed", damage: "1d3 subdual", critical: "×2", range: "", finesseAs: "Unarmed strike" };
 
   /** Full derived sheet in one call — what every UI design renders from. */
   function derive(c) {
@@ -1334,6 +1337,7 @@
     const m = e.match(/^(\d*)d(\d+)([+-]\d+)?$/i);
     if (!m) return null;
     const n = +(m[1] || 1), sides = +m[2], bonus = +(m[3] || 0);
+    if (n > 100 || sides > 1000) return null;   // same caps as rollDiceExpr
     const rolls = Array.from({ length: n }, () => rollDie(sides, rng));
     return { total: Math.max(0, rolls.reduce((a, b) => a + b, 0) + bonus), rolls, bonus };
   }
