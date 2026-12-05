@@ -1040,8 +1040,9 @@
     if (core.length !== 12) err(`Choose 12 core skills (have ${core.length}): the 9 template skills plus 3 of your choice.`, "skills");
     if (core.some((id) => String(id).includes("*"))) err("Pick a specialty for every \"any one\" template skill.", "skills");
     if (core.includes("Cthulhu Mythos")) err("Cthulhu Mythos can never be a core skill.", "skills");
-    const dups = [...new Set(core.filter((id, i) => core.indexOf(id) !== i))];
-    if (dups.length) err(`Core skills must all be different: ${dups.join(", ")} is chosen twice${dups.some((x) => x.includes("*")) ? " (fill in the specialties)" : ""}.`, "skills");
+    // Unfilled "any one" slots are reported once, above, not again as duplicates.
+    const dups = [...new Set(core.filter((id, i) => !String(id).includes("*") && core.indexOf(id) !== i))];
+    if (dups.length) err(`Core skills must all be different: ${dups.join(", ")} is chosen twice.`, "skills");
     const tmpl = templateCore(c.profession).filter((id) => !id.includes("*"));
     const missingTmpl = tmpl.filter((id) => !core.includes(id));
     if (missingTmpl.length) warn(`Template core skill(s) swapped out: ${missingTmpl.join(", ")} (needs GM approval, p.11).`, "skills");
@@ -1152,7 +1153,7 @@
     const abil = isObj(c.abilities) ? c.abilities : {};
     const dmg = isObj(c.abilityDamage) ? c.abilityDamage : {};
     c.abilities = {}; c.abilityDamage = {};
-    for (const a of ABILITIES) { c.abilities[a] = toInt(abil[a], 10); c.abilityDamage[a] = Math.max(0, toInt(dmg[a], 0)); }
+    for (const a of ABILITIES) { c.abilities[a] = Math.max(1, Math.min(25, toInt(abil[a], 10))); c.abilityDamage[a] = Math.max(0, toInt(dmg[a], 0)); }
     const san = isObj(c.sanity) ? c.sanity : {};
     c.sanity = Object.assign(newCharacter().sanity, {
       current: numOrNull(san.current), hourStart: numOrNull(san.hourStart), hourLoss: Math.max(0, toInt(san.hourLoss, 0)),

@@ -332,7 +332,7 @@
       ${items ? `<ul class="gear-list editable">${items}</ul>` : '<p class="muted">No equipment listed.</p>'}
       <div class="gear-add no-print"><label class="sr-only" for="gearNew">New item</label><input id="gearNew" placeholder="Add an item…" autocomplete="off" data-enter="gear-add" /><button class="btn small" data-action="gear-add">Add</button></div>
       <div class="money-row">
-        <label class="field inline"><span class="lbl">Cash $</span><input type="number" step="0.01" data-live="cash" value="${esc(cash ?? "")}" aria-label="Cash on hand" /></label>
+        <label class="field inline"><span class="lbl">Cash $</span><input type="number" step="0.01" data-live="cash" style="width:8em" value="${esc(cash ?? "")}" aria-label="Cash on hand" /></label>
         ${m.rolled ? `<span class="muted">Savings $${m.savings.toLocaleString()} · income $${m.income.toLocaleString()}/yr</span>` : ""}
       </div>
       <div class="cash-row no-print"><label class="sr-only" for="cashAmt">Amount ($)</label><input id="cashAmt" class="cash-amt" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$0.00" data-enter="cash-spend" />
